@@ -398,6 +398,9 @@ HB.structure Definition PreFiltered d (U : Type) :=
   { T of isPreFiltered d U T }.
 Arguments nbhs {_ _ _} _ _ : simpl never.
 
+HB.structure Definition ChoicePreFiltered d (U : Type) :=
+  { T of PreFiltered d U T & Choice T }.
+
 #[short(type="pPreFilteredType")]
 HB.structure Definition PointedPreFiltered d (U : Type) :=
   { T of Pointed T & PreFiltered d U T }.
@@ -409,6 +412,9 @@ HB.mixin Record PreFiltered_isFiltered d U T & PreFiltered d U T := {
 #[short(type="filteredType")]
 HB.structure Definition Filtered d (U : Type) :=
   { T of PreFiltered d U T & PreFiltered_isFiltered d U T }.
+
+HB.structure Definition ChoiceFiltered d (U : Type) :=
+  { T of Filtered d U T & Choice T }.
 
 #[short(type="pfilteredType")]
 HB.structure Definition PointedFiltered d (U : Type) :=
@@ -422,6 +428,9 @@ HB.mixin Record Filtered_isProperFiltered d U T & Filtered d U T := {
 HB.structure Definition ProperFiltered d (U : Type) :=
   { T of Filtered d U T & Filtered_isProperFiltered d U T }.
 
+HB.structure Definition ChoiceProperFiltered d (U : Type) :=
+  { T of ProperFiltered d U T & Choice T }.
+
 #[short(type="pProperFilteredType")]
 HB.structure Definition PointedProperFiltered d (U : Type) :=
   {T of Pointed T & ProperFiltered d U T}.
@@ -431,6 +440,23 @@ HB.instance Definition _ {d U} {T : filteredType d U} (x : T) :=
 
 HB.instance Definition _ {d U} {T : properFilteredType d U} (x : T) :=
   Filter_isProper.Build _ (nbhs x) (nbhs_filter_ex x).
+
+HB.factory Record PreFiltered_isProperFiltered
+    (d : filter_display) U T & PreFiltered d U T := {
+  nbhs_pfilter : forall x : T, is_proper_filter (nbhs x)
+}.
+HB.builders Context d U T & PreFiltered_isProperFiltered d U T.
+
+Let nbhs_filter (x : T) : is_filter (nbhs x).
+Proof. by case: (nbhs_pfilter x). Qed.
+
+Let nbhs_filter_ex (x : T) := isProperFilter.filter_ex (nbhs_pfilter x).
+
+HB.instance Definition _ := PreFiltered_isFiltered.Build d U T nbhs_filter.
+HB.instance Definition _ :=
+  Filtered_isProperFiltered.Build d U T nbhs_filter_ex.
+
+HB.end.
 
 HB.factory Record isFiltered (d : filter_display) U T := {
   nbhs : T -> filterType U
@@ -482,7 +508,7 @@ HB.mixin Record selfFiltered T := {}.
 
 #[short(type="preNbhsType")]
 HB.structure Definition PreNbhs d :=
-  { T of PreFiltered d T T & selfFiltered T }.
+  { T of ChoicePreFiltered d T T & selfFiltered T }.
 
 #[short(type="pPreNbhsType")]
 HB.structure Definition PointedPreNbhs d :=
@@ -490,7 +516,7 @@ HB.structure Definition PointedPreNbhs d :=
 
 #[short(type="nbhsType")]
 HB.structure Definition Nbhs d :=
-  { T of Filtered d T T & selfFiltered T }.
+  { T of ChoiceFiltered d T T & selfFiltered T }.
 
 #[short(type="pnbhsType")]
 HB.structure Definition PointedNbhs d :=
@@ -498,21 +524,37 @@ HB.structure Definition PointedNbhs d :=
 
 #[short(type="properNbhsType")]
 HB.structure Definition ProperNbhs d :=
-  { T of ProperFiltered d T T & selfFiltered T }.
+  { T of ChoiceProperFiltered d T T & selfFiltered T }.
 
 #[short(type="pProperNbhsType")]
 HB.structure Definition PointedProperNbhs d :=
   { T of Pointed T & ProperNbhs d T }.
 
-HB.factory Record hasNbhs (d : filter_display) T :=
+HB.factory Record hasPreNbhs (d : filter_display) T & Choice T :=
+  { nbhs : T -> set_system T }.
+HB.builders Context d T & hasPreNbhs d T.
+  HB.instance Definition _ := isPreFiltered.Build d T T nbhs.
+  HB.instance Definition _ := selfFiltered.Build T.
+HB.end.
+
+HB.factory Record hasNbhs (d : filter_display) T & Choice T :=
   { nbhs : T -> filterType T }.
 HB.builders Context d T & hasNbhs d T.
   HB.instance Definition _ := isFiltered.Build d T T nbhs.
   HB.instance Definition _ := selfFiltered.Build T.
 HB.end.
 
+HB.factory Record hasProperNbhs (d : filter_display) T & Choice T :=
+  { nbhs : T -> properFilterType T }.
+HB.builders Context d T & hasProperNbhs d T.
+  HB.instance Definition _ := isProperFiltered.Build d T T nbhs.
+  HB.instance Definition _ := selfFiltered.Build T.
+HB.end.
+
 HB.instance Definition _ d' d (T : nbhsType d) :=
   hasNbhs.Build d' (with_fdisp d' T) (@nbhs _ _ T).
+HB.instance Definition _ d' d (T : properNbhsType d) :=
+  hasProperNbhs.Build d' (with_fdisp d' T) (@nbhs _ _ T).
 HB.instance Definition _ d' d U (T : pfilteredType d U) :=
   PointedFiltered.on (with_fdisp d' T).
 HB.instance Definition _ d' d (T : pnbhsType d) :=

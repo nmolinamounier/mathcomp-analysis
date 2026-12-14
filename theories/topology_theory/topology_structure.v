@@ -141,9 +141,8 @@ Local Open Scope classical_set_scope.
 Local Open Scope ring_scope.
 
 (** Topological spaces *)
-HB.mixin Record Nbhs_isTopological d (T : Type) & Nbhs d T := {
-  open : set_system T;
-  nbhs_pfilter_subproof : forall p : T, ProperFilter (nbhs p) ;
+HB.mixin Record ProperNbhs_isTopological d (T : Type) & ProperNbhs d T := {
+  open : set_system T ;
   nbhsE : forall p : T, nbhs p =
     [set A : set T | exists2 B : set T, open B /\ B p & B `<=` A ] ;
   openE_subproof : open = [set A : set T | A `<=` nbhs^~ A ]
@@ -151,23 +150,24 @@ HB.mixin Record Nbhs_isTopological d (T : Type) & Nbhs d T := {
 
 #[short(type="topologicalType")]
 HB.structure Definition Topological d :=
-  {T of Nbhs d T & Nbhs_isTopological d T}.
+  {T of ProperNbhs d T & ProperNbhs_isTopological d T}.
 
 #[short(type="ptopologicalType")]
 HB.structure Definition PointedTopological d :=
-  {T of PointedNbhs d T & Nbhs_isTopological d T}.
+  {T of PointedProperNbhs d T & ProperNbhs_isTopological d T}.
 
 #[short(type="bpTopologicalType")]
 HB.structure Definition BiPointedTopological d :=
   { X of BiPointed X & Topological d X }.
 
+(*
 #[short(type="subTopologicalType")]
 HB.structure Definition SubTopological d' d (V : topologicalType d)
-  (S : pred V) := {U of @SubNbhs d' d V S U & Topological d' U}.
+  (S : pred V) := {U of @SubNbhs d' d V S U & Topological d' U}. *)
 
 HB.instance Definition _ d' d (T : topologicalType d) :=
-  @Nbhs_isTopological.Build d' (with_fdisp d' T) open nbhs_pfilter_subproof
-    nbhsE openE_subproof.
+  @ProperNbhs_isTopological.Build d' (with_fdisp d' T)
+    open nbhsE openE_subproof.
 HB.instance Definition _ d' d (T : ptopologicalType d) :=
   PointedTopological.on (with_fdisp d' T).
 
@@ -175,15 +175,6 @@ Section Topological1.
 Context d {T : topologicalType d}.
 
 Definition open_nbhs (p : T) := open `&` nbhs p.
-
-Global Instance nbhs_pfilter (p : T) : ProperFilter (nbhs p).
-Proof. by apply: nbhs_pfilter_subproof; case: T p => ? []. Qed.
-Typeclasses Opaque nbhs.
-
-Lemma nbhs_filter (p : T) : Filter (nbhs p).
-Proof. exact: (@nbhs_pfilter). Qed.
-
-Canonical nbhs_filter_on (x : T) := FilterType (nbhs x) (@nbhs_filter x).
 
 Lemma nbhs_singleton (p : T) (A : set T) : nbhs p A -> A p.
 Proof. by rewrite nbhsE/= => -[B [oB Bp]]; exact. Qed.
@@ -299,19 +290,6 @@ Proof.
 by move=> oS SP z /set_mem Sz; apply: in_nearW SP => //=; exact: open_mem_nbhs.
 Qed.
 
-#[global] Hint Extern 0 (Filter (nbhs _)) =>
-  solve [apply: nbhs_filter] : typeclass_instances.
-#[global] Hint Extern 0 (ProperFilter (nbhs _)) =>
-  solve [apply: nbhs_pfilter] : typeclass_instances.
-
-Global Instance alias_nbhs_filter d {T : topologicalType d} x :
-  @Filter T^o (@nbhs _ T^o T x).
-Proof. apply: @nbhs_filter T x. Qed.
-
-Global Instance alias_nbhs_pfilter d {T : topologicalType d} x :
-  @ProperFilter T^o (@nbhs _ T^o T x).
-Proof. exact: @nbhs_pfilter T x. Qed.
-
 Reserved Notation "A ^°" (at level 1, format "A ^°").
 Notation "A °" := (@interior _ _ A) (only parsing)
   : classical_set_scope.
@@ -354,7 +332,7 @@ Unshelve. all: by end_near. Qed.
 (** limit composition *)
 
 Lemma continuous_cvg {T : Type} d {V : topologicalType d}
-    d' {U : topologicalType d'} (F : set_system T) (FF : Filter F)
+    d' {U : topologicalType d'} (F : filterType T)
     (f : T -> V) (h : V -> U) (a : V) :
   {for a, continuous h} ->
   f @ F --> a -> (h \o f) @ F --> h a.
@@ -364,8 +342,8 @@ exact: (cvg_comp _ h fa).
 Qed.
 
 Lemma continuous_is_cvg {T : Type} {d} {V : ptopologicalType d}
-    {d'} {U : ptopologicalType d'} [F : set_system T]
-    (FF : Filter F) (f : T -> V) (h : V -> U) :
+    {d'} {U : ptopologicalType d'} [F : filterType T]
+    (f : T -> V) (h : V -> U) :
   (forall l, f x @[x --> F] --> l -> {for l, continuous h}) ->
   cvg (f x @[x --> F]) -> cvg ((h \o f) x @[x --> F]).
 Proof.
@@ -375,7 +353,7 @@ Qed.
 
 Lemma continuous2_cvg T
   {d1} {V : topologicalType d1} {d2} {W : topologicalType d2}
-  {d3} {U : topologicalType d3} (F : set_system T) (FF : Filter F)
+  {d3} {U : topologicalType d3} (F : filterType T)
   (f : T -> V) (g : T -> W) (h : V -> W -> U) (a : V) (b : W) :
   h z.1 z.2 @[z --> (a, b)] --> h a b ->
   f @ F --> a -> g @ F --> b -> (fun x => h (f x) (g x)) @ F --> h a b.
@@ -398,7 +376,7 @@ by rewrite nbhsE => -[W [oW Wr]]; exact.
 Qed.
 
 Lemma cvg_near_cst T d (U : topologicalType d)
-  (l : U) (f : T -> U) (F : set_system T) {FF : Filter F} :
+  (l : U) (f : T -> U) (F : filterType T) :
   (\forall x \near F, f x = l) -> f @ F --> l.
 Proof.
 move=> fFl P /=; rewrite !near_simpl => Pl.
@@ -407,7 +385,7 @@ Qed.
 Arguments cvg_near_cst {T d U} l {f F FF}.
 
 Lemma is_cvg_near_cst T d (U : ptopologicalType d)
-  (l : U) (f : T -> U) (F : set_system T) {FF : Filter F} :
+  (l : U) (f : T -> U) (F : filterType T) :
   (\forall x \near F, f x = l) -> cvg (f @ F).
 Proof. by move=> /cvg_near_cst/cvgP. Qed.
 Arguments is_cvg_near_cst {T d U} l {f F FF}.
@@ -422,17 +400,17 @@ Qed.
 Arguments near_cst_continuous {d T d' U} l [f x].
 
 Lemma cvg_cst d (U : topologicalType d) (x : U) (T : Type)
-    (F : set_system T) {FF : Filter F} :
+    (F : filterType T) :
   (fun _ : T => x) @ F --> x.
 Proof. by apply: cvg_near_cst; near=> x0. Unshelve. all: by end_near. Qed.
-Arguments cvg_cst {d U} x {T F FF}.
+Arguments cvg_cst {d U} x {T F}.
 #[global] Hint Extern 0 (_ @ _ --> _) => solve [apply: cvg_cst] : core.
 
 Lemma is_cvg_cst {d} {U : ptopologicalType d} (x : U) {T : Type}
-  (F : set_system T) {FF : Filter F} :
+  (F : filterType T) :
   cvg ((fun _ : T => x) @ F).
 Proof. exact: cvgP (cvg_cst _). Qed.
-Arguments is_cvg_cst {d U} x {T F FF}.
+Arguments is_cvg_cst {d U} x {T F}.
 #[global] Hint Extern 0 (cvg (_ @ _)) => solve [apply: is_cvg_cst] : core.
 #[global] Hint Extern 0 (cvgn (_ @ _)) => solve [apply: is_cvg_cst] : core.
 
@@ -474,16 +452,17 @@ split; first by apply: openI => //; exact: open_interior.
 by apply: filterI => //; have := open_interior A; rewrite openE; exact.
 Qed.
 
-Lemma within_subset B F : Filter F -> A `<=` B -> within A F `=>` within B F.
+Lemma within_subset B (F : filterType T) : 
+  A `<=` B -> within A F `=>` within B F.
 Proof.
-move=> FF AsubB W; rewrite /within/=; apply: filter_app; rewrite nbhs_simpl.
+move=> AsubB W; rewrite /within/=; apply: filter_app.
 by apply: filterE => ? + ?; apply; exact: AsubB.
 Qed.
 
-Lemma withinE F : Filter F ->
+Lemma withinE (F : filterType T) :
   within A F = [set U | exists2 V, F V & U `&` A = V `&` A].
 Proof.
-move=> FF; rewrite eqEsubset; split=> U.
+rewrite eqEsubset; split=> U.
   move=> Wu; exists [set x | A x -> U x] => //.
   by rewrite eqEsubset; split => t [L R]; split=> //; apply: L.
 move=> [V FV AU]; rewrite /within /prop_near1 nbhs_simpl/=; near=> w => Aw.
@@ -491,12 +470,12 @@ by have []// : (U `&` A) w; rewrite AU; split => //; apply: (near FV).
 Unshelve. all: by end_near. Qed.
 
 Lemma fmap_within_eq {d'} {S : topologicalType d'}
-    (F : set_system T) (f g : T -> S) :
-  Filter F -> {in A, f =1 g} -> f @ within A F --> g @ within A F.
+    (F : filterType T) (f g : T -> S) :
+  {in A, f =1 g} -> f @ within A F --> g @ within A F.
 Proof.
-move=> FF feq U /=; near_simpl; apply: filter_app.
+move=> feq U /=; near_simpl; apply: filter_app.
 rewrite ?nbhs_simpl; near_simpl; near=> w; rewrite (feq w) // inE.
-exact: (near (withinT A FF) w).
+exact: (near (withinT F A) w).
 Unshelve. all: by end_near. Qed.
 
 End within_topologicalType.
@@ -505,13 +484,12 @@ Notation "[ 'locally' P ]" := (@locally_of _ _ _ _ (Phantom _ P)).
 
 (** Topology defined by a filter *)
 
-HB.factory Record Nbhs_isNbhsTopological d T & Nbhs d T := {
-  nbhs_filter : forall p : T, ProperFilter (nbhs p);
+HB.factory Record ProperNbhs_isNbhsTopological d T & ProperNbhs d T := {
   nbhs_singleton : forall (p : T) (A : set T), nbhs p A -> A p;
   nbhs_nbhs : forall (p : T) (A : set T), nbhs p A -> nbhs p (nbhs^~ A);
 }.
 
-HB.builders Context d T & Nbhs_isNbhsTopological d T.
+HB.builders Context d T & ProperNbhs_isNbhsTopological d T.
 
 Definition open_of_nbhs := [set A : set T | A `<=` nbhs^~ A].
 
@@ -519,8 +497,8 @@ Let nbhsE_subproof (p : T) :
   nbhs p = [set A | exists2 B, open_of_nbhs B /\ B p & B `<=` A ].
 Proof.
 rewrite predeqE => A; split=> [p_A|]; last first.
-  move=> [B [Bop Bp sBA]]; apply: filterS sBA _; last exact: Bop.
-  exact/nbhs_filter.
+  move=> [B [Bop Bp sBA]]; apply: filterS sBA _ => //.
+  exact: Bop.
 exists (nbhs^~ A); first by split=> // ?; exact: nbhs_nbhs.
 by move=> q /nbhs_singleton.
 Qed.
@@ -528,8 +506,8 @@ Qed.
 Let openE_subproof : open_of_nbhs = [set A : set T | A `<=` nbhs^~ A].
 Proof. by []. Qed.
 
-HB.instance Definition _ := Nbhs_isTopological.Build d T
-  nbhs_filter nbhsE_subproof openE_subproof.
+HB.instance Definition _ :=
+  ProperNbhs_isTopological.Build d T nbhsE_subproof openE_subproof.
 
 HB.end.
 
@@ -548,11 +526,9 @@ HB.factory Record isOpenTopological (d : filter_display) T & Choice T := {
 
 HB.builders Context d T & isOpenTopological d T.
 
-HB.instance Definition _ := hasNbhs.Build d T (nbhs_of_open op).
-
-Let nbhs_pfilter_subproof (p : T) : ProperFilter (nbhs p).
+Let nbhs_pfilter_subproof (p : T) : is_proper_filter (nbhs_of_open op p).
 Proof.
-apply: Build_ProperFilter_ex.
+apply: filter_is_proper_filter.
   by move=> A [B [_ Bp sBA]]; exists p; apply: sBA.
 split; first by exists setT; split=> [|//|//]; exact: opT.
   move=> A B [C [Cop Cp sCA]] [D [Dop Dp sDB]].
@@ -561,6 +537,9 @@ split; first by exists setT; split=> [|//|//]; exact: opT.
 move=> A B sAB [C [Cop p_C sCA]].
 by exists C; split=> //; apply: subset_trans sAB.
 Qed.
+
+HB.instance Definition _ (p : T) := nbhs_pfilter_subproof p.
+HB.instance Definition _ := hasProperNbhs.Build d T (nbhs_of_open op).
 
 Let nbhsE_subproof (p : T) :
   nbhs p = [set A | exists2 B, op B /\ B p & B `<=` A].
@@ -578,8 +557,8 @@ rewrite predeqE => p; split=> [|[B _ Bp]]; last by have [_] := projT2 B; apply.
 by move=> /Aop [B [Bop Bp sBA]]; exists (existT _ B (conj Bop sBA)).
 Qed.
 
-HB.instance Definition _ := Nbhs_isTopological.Build d T
-  nbhs_pfilter_subproof nbhsE_subproof openE_subproof.
+HB.instance Definition _ :=
+  ProperNbhs_isTopological.Build d T nbhsE_subproof openE_subproof.
 
 HB.end.
 
@@ -686,6 +665,35 @@ HB.instance Definition _ := isBaseTopological.Build d T
 
 HB.end.
 
+(* Compatibility factories *)
+
+HB.factory Record PreNbhs_isTopological d (T : Type) & PreNbhs d T := {
+  open : set_system T;
+  nbhs_pfilter_subproof : forall p : T, is_proper_filter (nbhs p) ;
+  nbhsE : forall p : T, nbhs p =
+    [set A : set T | exists2 B : set T, open B /\ B p & B `<=` A ] ;
+  openE_subproof : open = [set A : set T | A `<=` nbhs^~ A ]
+}.
+HB.builders Context d T & PreNbhs_isTopological d T.
+
+Let nbhs_filter (p : T) : is_filter (nbhs p).
+Proof. by case: (nbhs_pfilter_subproof p). Qed.
+
+Let nbhs_filter_ex (p : T) (A : set T) : nbhs p A -> A !=set0.
+Proof. by case: (nbhs_pfilter_subproof p) => _ _ _; exact. Qed.
+
+HB.instance Definition _ :=
+  PreFiltered_isProperFiltered.Build d T T nbhs_pfilter_subproof.
+HB.instance Definition _ :=
+  ProperNbhs_isTopological.Build d T nbhsE openE_subproof.
+
+HB.end.
+
+Module Nbhs_isTopological.
+#[deprecated(since="analysis 1.21.0",use=PreNbhs_isTopological.Build)]
+Notation Build d T := (PreNbhs_isTopological.Build d T).
+End Nbhs_isTopological.
+
 (**md Deleted neighborhood: *)
 Definition dnbhs {d} {T : topologicalType d} (x : T) :=
   within (fun y => y != x) (nbhs x).
@@ -710,26 +718,22 @@ rewrite /dnbhs !nbhsE => -[B [oB x_B sBA]]; exists B => //.
 by move=> y /sBA Ay; case: (eqVneq y x) => [->|//]; exact/principal_filterP.
 Qed.
 
-Global Instance dnbhs_filter {d} {T : topologicalType d} (x : T) : Filter x^'.
-Proof. exact: within_filter. Qed.
-#[global] Typeclasses Opaque dnbhs.
-
-Canonical dnbhs_filter_on {d} (T : topologicalType d)  (x : T) :=
-  FilterType x^' (dnbhs_filter _).
+HB.instance Definition _ {d} {T : topologicalType d} (x : T) :=
+  Filter.on x^'.
 
 Lemma cvg_fmap2 (T U : Type) (f : T -> U):
   forall (F G : set_system T), G `=>` F -> f @ G `=>` f @ F.
 Proof. by move=> F G H A fFA ; exact: H (preimage f A) fFA. Qed.
 
-Lemma cvg_within_filter {T U} {f : T -> U} (F : set_system T) {FF : (Filter F) }
+Lemma cvg_within_filter {T U} {f : T -> U} (F : filterType T)
   (G : set_system U) (D : set T) : (f @ F) --> G -> (f @ within D F) --> G.
 Proof. exact: cvg_trans (cvg_fmap2 (cvg_within _)). Qed.
 
 Lemma cvg_app_within {T} {d} {U : ptopologicalType d}
-    (f : T -> U) (F : set_system T) (D : set T) :
-  Filter F -> cvg (f @ F) -> cvg (f @ within D F).
+    (f : T -> U) (F : filterType T) (D : set T) :
+  cvg (f @ F) -> cvg (f @ within D F).
 Proof.
-by move => FF /cvg_ex [l H]; apply/cvg_ex; exists l; exact: cvg_within_filter.
+by move => /cvg_ex[l H]; apply/cvg_ex; exists l; exact: cvg_within_filter.
 Qed.
 
 (** meets *)
@@ -903,7 +907,7 @@ Qed.
 #[deprecated(since="mathcomp-analysis 1.16.0", note="renamed to `preimage_closed`")]
 Notation closed_comp := preimage_closed (only parsing).
 
-Lemma closed_cvg {T d} {V : topologicalType d} {F} {FF : ProperFilter F}
+Lemma closed_cvg {T d} {V : topologicalType d} {F : properFilterType T}
     (u_ : T -> V) (A : V -> Prop) :
     (* BUG: elim does not see this as an elimination principle if A : set V *)
     closed A -> (\forall n \near F, A (u_ n)) ->
@@ -912,7 +916,7 @@ Proof.
 move=> + FAu_ l u_Fl; apply => B /u_Fl /=; rewrite nbhs_filterE.
 by move=> /(filterI FAu_) => /filter_ex[t [Au_t u_Bt]]; exists (u_ t).
 Qed.
-Arguments closed_cvg {T d V F FF u_} _ _ _ _ _.
+Arguments closed_cvg {T d V F u_} _ _ _ _ _.
 
 Lemma continuous_closedP d (S : topologicalType d) d' (T : topologicalType d')
     (f : S -> T) :
