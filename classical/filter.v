@@ -261,7 +261,7 @@ Reserved Notation "f `@ F" (at level 60, format "f  `@  F").
 
 (** Filters *)
 
-HB.mixin Record isFilter {T : Type} (F : set_system T) := {
+HB.mixin Record isFilter {T : Type} (F : set T -> Prop) : Prop := {
   filterT : F setT ;
   filterI : setI_closed F ;
   filterS : forall P Q : set T, P `<=` Q -> F P -> F Q
@@ -273,7 +273,7 @@ HB.structure Definition Filter {T : Type} :=
 Arguments filterS {T F} [P Q] _ : rename.
 Arguments filterI {T F} [A B] : rename.
 
-HB.mixin Record Filter_isProper {T : Type} (F : set_system T) := {
+HB.mixin Record Filter_isProper {T : Type} (F : set T -> Prop) := {
   filter_ex : forall A, F A -> A !=set0
 }.
 
@@ -282,14 +282,16 @@ HB.structure Definition ProperFilter {T : Type} :=
   { F of Filter T F & Filter_isProper T F }.
 Arguments filter_ex {T F} [A] _ : rename.
 
-Definition filter_funclass {T} : filterType T -> (set T -> Prop)
-  := fun x => x : set_system T .
-Definition pfilter_funclass {T} : properFilterType T -> (set T -> Prop)
-  := fun x => x : set_system T .
-Coercion filter_funclass : filterType >-> Funclass.
-Coercion pfilter_funclass : properFilterType >-> Funclass.
+Definition filter_set_system {T} : filterType T -> set_system T
+  := fun x => x.
+Definition pfilter_set_system {T} : properFilterType T -> set_system T
+  := fun x => x.
+#[reversible]
+Coercion filter_set_system : filterType >-> set_system.
+#[reversible]
+Coercion pfilter_set_system : properFilterType >-> set_system.
 
-HB.factory Record isProperFilter {T : Type} (F : set_system T) := {
+HB.factory Record isProperFilter {T : Type} (F : set_system T) : Prop := {
   filterT : F setT ;
   filterI : setI_closed F ;
   filterS : forall P Q : set T, P `<=` Q -> F P -> F Q ;
@@ -308,21 +310,42 @@ Notation is_proper_filter := (isProperFilter.axioms_ _).
 Lemma is_filterP {T} (F : filterType T) : is_filter F.
 Proof. by split; [exact: filterT|exact: filterI|exact: filterS]. Qed.
 
-Hint Resolve is_filterP : core.
+Hint Extern 0 (is_filter _) => solve [apply: is_filterP] : core.
 
-Lemma filter_is_proper_filterP {T} (F : set_system T) :
-  is_filter F ->
+Lemma filter_is_proper_filter {T} (F : set_system T) :
   (forall A, F A -> A !=set0) ->
+  is_filter F ->
   is_proper_filter F.
-Proof. by case. Qed.
+Proof. by move=> + []. Qed.
 
-#[deprecated(since="analysis 1.21.0", use=filter_is_proper_filterP)]
-Notation Build_ProperFilter_ex := filter_is_proper_filterP.
+#[deprecated(since="analysis 1.21.0", use=filter_is_proper_filter)]
+Notation Build_ProperFilter_ex := filter_is_proper_filter.
 
 Lemma is_proper_filterP {T} (F : properFilterType T) : is_proper_filter F.
-Proof. by apply: filter_is_proper_filterP => //; exact: filter_ex. Qed.
+Proof. by apply: filter_is_proper_filter => //; exact: filter_ex. Qed.
 
-Hint Resolve is_proper_filterP : ex.
+Hint Extern 0 (is_proper_filter _) => solve [apply: is_proper_filterP] : core.
+
+Inductive filter_spec {T} (F : set_system T) : set_system T -> Prop :=
+| IsFilter (G : filterType T) : filter_spec F G.
+
+Lemma filterP {T} (F : set_system T) : is_filter F -> filter_spec F F.
+Proof.
+move=> FP.
+pose G := HB.pack_for (filterType T) (F : _ -> _) FP.
+by have -> : F = G.
+Qed.
+
+Inductive proper_filter_spec {T} (F : set_system T) : set_system T -> Prop :=
+| IsProperFilter (G : properFilterType T) : proper_filter_spec F G.
+
+Lemma proper_filterP {T} (F : set_system T) :
+  is_proper_filter F -> proper_filter_spec F F.
+Proof.
+move=> FP.
+pose G := HB.pack_for (properFilterType T) (F : _ -> _) FP.
+by have -> : F = G.
+Qed.
 
 Section filter_setT.
 Context {T : Type}.
@@ -342,34 +365,14 @@ split; last by exists P.
 by move=> [Q [FQ QP]]; apply: (filterS QP).
 Qed.
 
-(*
-Lemma nbhs_filter_onE T (F : filterType T) : nbhs F = nbhs (filter F).
-Proof. by []. Qed.
-Definition nbhs_simpl := (@nbhs_simpl, @nbhs_filter_onE).
-
-Lemma near_filter_onE T (F : filter_on T) (P : set T) :
-  (\forall x \near F, P x) = \forall x \near filter F, P x.
-Proof. by []. Qed.
-Definition near_simpl := (@near_simpl, @near_filter_onE).
-
-Program Definition trivial_filter_on T := FilterType [set setT : set T] _.
-Next Obligation.
-split=> // [_ _ -> ->|Q R sQR QT]; first by rewrite setIT.
-by move; rewrite eqEsubset; split => // ? _; apply/sQR; rewrite QT.
-Qed.
-Canonical trivial_filter_on.
-
-Lemma filter_nbhsT {T : Type} (F : set_system T) :
-   Filter F -> nbhs F setT.
-Proof. by move=> FF; apply: filterT. Qed.
-#[global] Hint Resolve filter_nbhsT : core.
-
-Lemma nearT {T : Type} (F : set_system T) : Filter F -> \forall _ \near F, True.
-Proof. by move=> FF; apply: filterT. Qed.
-#[global] Hint Resolve nearT : core. *)
+Lemma filter_not_empty_ex {T} {F : set_system T} :
+  ~ F set0 -> forall A, F A -> A !=set0.
+Proof. by apply: contra_notP => /existsPNP[A + /nonemptyPn <-]. Qed.
 
 Lemma filter_not_empty {T} {F : properFilterType T} : ~ F set0.
 Proof. by case/filter_ex. Qed.
+
+Hint Extern 0 (~ (_ set0)) => solve [apply: filter_not_empty] : core.
 
 Lemma filter_getP {T : pointedType} (F : properFilterType T) (P : set T) :
   F P -> P (get P).
@@ -689,8 +692,21 @@ Lemma filter_of_nearI d (X : Type) (fX : preFilteredType d X) (x : fX) P :
   nbhs x P = @prop_near1 X _ fX x P (inPhantom (forall x, P x)).
 Proof. by []. Qed.
 
+Lemma near_filter {T} (F : filterType T) (P : set T) :
+  (\forall x \near F, P x) = (\forall x \near (F :> set_system T), P x).
+Proof. by []. Qed.
+
+Lemma filter_nbhsT {T : Type} (F : filterType T) : nbhs F setT.
+Proof. exact: filterT. Qed.
+
+Lemma nearT {T : Type} (F : filterType T) : \forall _ \near F, True.
+Proof. exact: filterT. Qed.
+
+#[global] Hint Resolve filter_nbhsT : core.
+#[global] Hint Resolve nearT : core.
+
 Module Export NearNbhs.
-Definition near_simpl := (@near_nbhs, filter_of_nearI).
+Definition near_simpl := (@near_nbhs, filter_of_nearI, @near_filter).
 End NearNbhs.
 
 Lemma near_swap {U V} (F : set_system U) (G : set_system V) (P : U -> set V) :
@@ -898,7 +914,7 @@ Lemma filter_from_filter {I T : Type} (D : set I) (B : I -> set T) :
   (forall i j, D i -> D j -> exists2 k, D k & B k `<=` B i `&` B j) ->
   is_filter (filter_from D B).
 Proof.
-move=> exD Binter; constructor; first by case: exD => [i0 Di0]; exists i0.
+move=> [i0 Di0] Binter; constructor; first by exists i0.
   move=> P Q [i Di BiP] [j Dj BjQ]; have [k Dk BkPQ]:= Binter _ _ Di Dj.
   by exists k => // x /BkPQ [/BiP ? /BjQ].
 by move=> P Q subPQ [i Di BiP]; exists i => //; apply: subset_trans subPQ.
@@ -918,22 +934,23 @@ Lemma filter_from_proper {I T : Type} (D : set I) (B : I -> set T) :
   (forall i, D i -> B i !=set0) ->
   is_proper_filter (filter_from D B).
 Proof.
-move=> FF BN0; apply: filter_is_proper_filterP => // P [i Di BiP].
+move=> FF BN0; apply: filter_is_proper_filter => // P [i Di BiP].
 by have [x Bix] := BN0 _ Di; exists x; apply: BiP.
 Qed.
 
-(*
-Global Instance eventually_filter : ProperFilter eventually.
+Section EventuallyFilter.
+
+Let eventually_filter : is_proper_filter eventually.
 Proof.
-eapply @filter_from_proper; last by move=> i _; exists i => /=.
+apply: filter_from_proper; last by move=> i _; exists i => /=.
 apply: filter_fromT_filter; first by exists 0%N.
 move=> i j; exists (maxn i j) => n //=.
 by rewrite geq_max => /andP[ltin ltjn].
 Qed.
 
-Canonical eventually_filterType := FilterType eventually _.
-Canonical eventually_pfilterType := PFilterType eventually (filter_not_empty _).
-*)
+HB.instance Definition _ := eventually_filter.
+
+End EventuallyFilter.
 
 Lemma filter_bigI T (I : choiceType) (D : {fset I}) (f : I -> set T)
     (F : filterType T) :
@@ -985,22 +1002,32 @@ Notation "f @ F" := (fmap f (nbhs F)) : classical_set_scope.
 Notation limn F := (lim (F @ \oo)).
 Notation cvgn F := (cvg (F @ \oo)).
 
-(*
-Global Instance fmap_filter T U (f : T -> U) (F : set_system T) :
-  Filter F -> Filter (f @ F).
-Proof.
-move=> FF; constructor => [|P Q|P Q PQ]; rewrite ?fmapE //=.
-- exact: filterT.
-- exact: filterI.
-- by apply: filterS=> ?/PQ.
-Qed.
-(*Typeclasses Opaque fmap.*)
+Section FmapFilter.
+Context {T U} (f : T -> U) (F : filterType T).
 
-Global Instance fmap_proper_filter T U (f : T -> U) (F : set_system T) :
-  ProperFilter F -> ProperFilter (f @ F).
+Let fmap_filter : is_filter (f @ F).
 Proof.
-by move=> FF; apply: Build_ProperFilter; rewrite fmapE preimage_set0.
-Qed. *)
+constructor=> [|P Q|P Q PQ]; rewrite ?fmapE //=.
+- exact: filterI.
+- by apply: filterS => ? /PQ.
+Qed.
+
+HB.instance Definition _ := fmap_filter.
+
+End FmapFilter.
+
+Section FmapPFilter.
+Context {T U} (f : T -> U) (F : properFilterType T).
+
+Let fmap_pfilter : is_proper_filter (f @ F).
+Proof.
+apply: filter_is_proper_filter => //.
+by move=> A /filter_ex[x ?]; exists (f x).
+Qed.
+
+HB.instance Definition _ := fmap_pfilter.
+
+End FmapPFilter.
 
 Definition fmapi {T U : Type} (f : T -> set U) (F : set_system T) :
     set_system _ :=
@@ -1015,11 +1042,10 @@ Lemma fmapiE {U V : Type} (f : U -> set V)
   fmapi f F P = \forall x \near F, exists y, f x y /\ P y.
 Proof. by []. Qed.
 
-(*
-Global Instance fmapi_filter T U (f : T -> set U) (F : set_system T) :
-  {near F, is_totalfun f} -> Filter F -> Filter (f `@ F).
+Lemma fmapi_filter T U (f : T -> set U) (F : filterType T) :
+  {near F, is_totalfun f} -> is_filter (f `@ F).
 Proof.
-move=> f_totalfun FF; rewrite /fmapi; apply: Build_Filter.
+move=> f_totalfun; rewrite /fmapi; constructor.
 - by apply: filterS f_totalfun => x [[y Hy] H]; exists y.
 - move=> /= P Q FP FQ; near=> x.
     have [//|y [fxy Py]] := near FP x.
@@ -1030,17 +1056,14 @@ move=> f_totalfun FF; rewrite /fmapi; apply: Build_Filter.
   by have [//|y [fxy /subPQ Qy]] := near FP x; exists y.
 Unshelve. all: by end_near. Qed.
 
-#[global] Typeclasses Opaque fmapi.
-
-Global Instance fmapi_proper_filter
-  T U (f : T -> U -> Prop) (F : set_system T) :
+Lemma fmapi_proper_filter
+  T U (f : T -> U -> Prop) (F : properFilterType T) :
   {near F, is_totalfun f} ->
-  ProperFilter F -> ProperFilter (f `@ F).
+  is_proper_filter (f `@ F).
 Proof.
-move=> f_totalfun FF; apply: Build_ProperFilter_ex.
-  by move=> P; rewrite /fmapi/= => /filter_ex [x [y [??]]]; exists y.
-exact: fmapi_filter.
-Qed. *)
+move=> f_totalfun; apply: filter_is_proper_filter; last exact: fmapi_filter.
+by move=> P; rewrite /fmapi/= => /filter_ex [x [y [??]]]; exists y.
+Qed.
 
 Lemma cvg_id T (F : set_system T) : x @[x --> F] --> F.
 Proof. exact. Qed.
@@ -1159,6 +1182,26 @@ Arguments globally {T} A _ /.
 
 Lemma globally0 {T : Type} (A : set T) : globally set0 A. Proof. by []. Qed.
 
+Section GloballyFilter.
+Context {T} (A : set T).
+
+Let globally_filter : is_filter (globally A).
+Proof.
+constructor=> // P Q; last by move=> PQ AP x /AP /PQ.
+by move=> AP AQ x Ax; split; [apply: AP|apply: AQ].
+Qed.
+
+HB.instance Definition _ := globally_filter.
+
+End GloballyFilter.
+
+Lemma globally_properfilter {T : Type} (A : set T) a :
+  A a -> is_proper_filter (globally A).
+Proof.
+move=> Aa. 
+by apply: filter_is_proper_filter => // B /(_ a Aa); exists a.
+Qed.
+
 (*
 Global Instance globally_filter {T : Type} (A : set T) :
   Filter (globally A).
@@ -1178,60 +1221,62 @@ Context {T : Type}.
 
 Definition frechet_filter := [set S : set T | finite_set (~` S)].
 
-(*
-Global Instance frechet_properfilter : infinite_set [set: T] ->
-  ProperFilter frechet_filter.
+Lemma frechet_properfilter : infinite_set [set: T] ->
+  is_proper_filter (frechet_filter).
 Proof.
 move=> infT; rewrite /frechet_filter.
-constructor; first by rewrite /= setC0; exact: infT.
-constructor; first by rewrite /= setCT.
+constructor.
+- by rewrite /= setCT.
 - by move=> ? ?; rewrite /= setCI finite_setU.
-- by move=> P Q PQ; exact/sub_finite_set/subsetC.
-Qed.*)
+- by move=> P Q PQ; apply/sub_finite_set/subsetC.
+- by apply: filter_not_empty_ex; rewrite /= setC0.
+Qed.
 
 End frechet_filter.
 
-(* Global Instance frechet_properfilter_nat : ProperFilter (@frechet_filter nat).
-Proof. by apply: frechet_properfilter; exact: infinite_nat. Qed. *)
+HB.instance Definition _ := frechet_properfilter infinite_nat.
 
 (** Filters for pairs *)
 
-(*
-Global Instance filter_prod_filter T U (F : set_system T) (G : set_system U) :
-  Filter F -> Filter G -> Filter (filter_prod F G).
+Section FilterProdFilter.
+Context T U (F : filterType T) (G : filterType U).
+
+Let filter_prod_filter : is_filter (filter_prod F G).
 Proof.
-move=> FF FG; apply: filter_from_filter.
+apply: filter_from_filter.
   by exists (setT, setT); split; apply: filterT.
 move=> [P Q] [P' Q'] /= [FP GQ] [FP' GQ'].
 exists (P `&` P', Q `&` Q') => /=; first by split; apply: filterI.
 by move=> [x y] [/= [??] []].
 Qed.
 
-Canonical prod_filter_on T U (F : filter_on T) (G : filter_on U) :=
-  FilterType (filter_prod F G) (filter_prod_filter _ _).
+HB.instance Definition _ := filter_prod_filter.
 
-Global Instance filter_prod_proper {T1 T2 : Type}
-  {F : (T1 -> Prop) -> Prop} {G : (T2 -> Prop) -> Prop}
-  {FF : ProperFilter F} {FG : ProperFilter G} :
-  ProperFilter (filter_prod F G).
+End FilterProdFilter.
+
+Section FilterProdPFilter.
+Context T U (F : properFilterType T) (G : properFilterType U).
+
+Let filter_prod_pfilter : is_proper_filter (filter_prod F G).
 Proof.
-apply: filter_from_proper => -[A B] [/=FA GB].
-by have [[x ?] [y ?]] := (filter_ex FA, filter_ex GB); exists (x, y).
-Qed. *)
+apply: filter_is_proper_filter => // P [[A B] /= []].
+move=> /filter_ex[a Aa] /filter_ex[b Bb].
+by move/(_ (a, b) (conj Aa Bb)); exists (a, b).
+Qed.
+
+HB.instance Definition _ := filter_prod_pfilter.
+
+End FilterProdPFilter.
 
 Lemma filter_prod1 {T U} {F : set_system T} {G : filterType U}
     (P : set T) :
   (\forall x \near F, P x) -> \forall x \near F & _ \near G, P x.
-Proof.
-by move=> FP; exists (P, setT)=> //= [|[?? []//]]; split=> //; exact: filterT.
-Qed.
+Proof. by move=> FP; exists (P, setT) => //= -[?? []]. Qed.
 
 Lemma filter_prod2 {T U} {F : filterType T} {G : set_system U}
     (P : set U) :
   (\forall y \near G, P y) -> \forall _ \near F & y \near G, P y.
-Proof.
-by move=> FP; exists (setT, P)=> //= [|[?? []//]]; split=> //; exact: filterT.
-Qed.
+Proof. by move=> FP; exists (setT, P) => //= -[?? []]. Qed.
 
 Program Definition in_filter_prod {T U} {F : set_system T} {G : set_system U}
   (P : in_filter F) (Q : in_filter G) : in_filter (filter_prod F G) :=
@@ -1275,7 +1320,6 @@ Lemma near_mapi {T U} (f : T -> set U) (F : set_system T) (P : set U) :
   (\forall y \near f `@ F, P y) = (\forall x \near F, exists y, f x y /\ P y).
 Proof. by []. Qed.
 
-(*
 Lemma filter_pair_set (T T' : Type) (F : filterType T) (F' : filterType T')
     (P : set T) (P' : set T') (Q : set (T * T')) :
   (forall x x', P x -> P' x' -> Q (x, x')) -> F P /\ F' P' ->
@@ -1285,7 +1329,6 @@ by move=> PQ [FP FP'];
    near=> x do [have := PQ x.1 x.2; rewrite -surjective_pairing; apply];
    [apply: cvg_fst | apply: cvg_snd].
 Unshelve. all: by end_near. Qed.
-*)
 
 Lemma filter_pair_near_of (T T' : Type) (F : filterType T) (F' : filterType T')
   (P : @in_filter T F) (P' : @in_filter T' F') (Q : set (T * T')) :
@@ -1386,21 +1429,21 @@ split.
   by apply: filterS2 fA => t ?; exact.
 Unshelve. all: by end_near. Qed.
 
-(*
-Global Instance within_filter T D F : Filter F -> Filter (@within T D F).
+Section WithinFilter.
+Context T (D : set T) (F : filterType T).
+
+Let within_filter : is_filter (@within T D F).
 Proof.
-move=> FF; rewrite /within; constructor => /=.
+rewrite /within; constructor => /=.
 - exact: filterE.
 - by move=> P Q/=; apply: filterS2 => x DP DQ Dx; split; [exact: DP|exact: DQ].
 - by move=> P Q subPQ; apply: filterS => x DP /DP /subPQ.
 Qed.
 
-#[global] Typeclasses Opaque within.
+HB.instance Definition _ := within_filter.
 
-Canonical within_filter_on T D (F : filter_on T) :=
-  FilterType (within D F) (within_filter _ _). *)
+End WithinFilter.
 
-(*
 Lemma within_cvg_to_within {T U : Type} {F : filterType T} {G : filterType U}
     (f : T -> U) (A : set T) (B : set U) :
   (\forall x \near F, A x -> B (f x)) -> f @ F --> G ->
@@ -1408,38 +1451,42 @@ Lemma within_cvg_to_within {T U : Type} {F : filterType T} {G : filterType U}
 Proof.
 move=> near_hom fFG; apply/cvg_to_withinP; split.
 - by apply: cvg_trans fFG; apply: cvg_app; exact: cvg_within.
-- by rewrite near_withinE.
-Qed. *)
+- by rewrite near_simpl near_withinE.
+Qed.
 
-(*
 Lemma filter_bigI_within T (I : choiceType) (D : {fset I}) (f : I -> set T)
     (F : filterType T) (P : set T) :
-  Filter F -> (forall i, i \in D -> F [set j | P j -> f i j]) ->
+  (forall i, i \in D -> F [set j | P j -> f i j]) ->
   F ([set j | P j -> (\bigcap_(i in [set` D]) f i) j]).
-Proof. move=> FF FfD; exact: (@filter_bigI T I D f _ (within_filter P FF)). Qed. *)
+Proof. exact: (@filter_bigI T I D f (within P _)). Qed.
 
 Definition subset_filter {T} (F : set_system T) (D : set T) :=
   [set P : set {x | D x} | F [set x | forall Dx : D x, P (exist _ x Dx)]].
 Arguments subset_filter {T} F D _.
 
-(*
-Global Instance subset_filter_filter T F (D : set T) :
-  Filter F -> Filter (subset_filter F D).
+Section SubsetFilter.
+Context {T} (F : filterType T) (D : set T).
+
+Let subset_filter_filter : is_filter (subset_filter F D).
 Proof.
-move=> FF; constructor; rewrite /subset_filter/=.
+constructor; rewrite /subset_filter/=.
 - exact: filterE.
 - by move=> P Q/=; exact: filterS2.
 - by move=> P Q subPQ; apply: filterS => R PD Dx; apply: subPQ.
 Qed.
-#[global] Typeclasses Opaque subset_filter.
 
-Lemma subset_filter_proper {T F} {FF : Filter F} (D : set T) :
-  (forall P, F P -> ~ ~ exists x, D x /\ P x) ->
-  ProperFilter (subset_filter F D).
+HB.instance Definition _ := subset_filter_filter.
+
+End SubsetFilter.
+
+Lemma subset_filter_proper {T} {F : filterType T} (D : set T) :
+  (forall P, F P -> exists x, D x /\ P x) ->
+  is_proper_filter (subset_filter F D).
 Proof.
-move=> DAP; apply: Build_ProperFilter; rewrite /subset_filter => subFD.
-by have /(_ subFD) := DAP (~` D); apply => -[x [dx /(_ dx)]].
-Qed. *)
+move=> DAP; apply: filter_is_proper_filter => //.
+apply: filter_not_empty_ex; rewrite /subset_filter => subFD.
+by have /(_ subFD) [? []] := DAP (~` D).
+Qed.
 
 (* For using near on sets in a filter *)
 Section NearSet.
@@ -1450,11 +1497,12 @@ Definition powerset_filter_from : set_system (set Y) := filter_from
     (forall E1 E2, M E1 -> F E2 -> E2 `<=` E1 -> M E2) & M !=set0 ] ]
   id.
 
-(*
-Global Instance powerset_filter_from_filter : ProperFilter powerset_filter_from.
+Section PowersetFilter.
+
+Let powerset_filter_from_filter : is_proper_filter powerset_filter_from.
 Proof.
-split.
-  by move=> [W [_ _ [N +]]]; rewrite subset0 => /[swap] ->; apply.
+apply: filter_is_proper_filter.
+  by move=> A [B [_ _ /subset_nonempty /[apply]]].
 apply: filter_from_filter.
   by exists F; split => //; exists setT; exact: filterT.
 move=> M N /= [entM subM [M0 MM0]] [entN subN [N0 NN0]].
@@ -1468,7 +1516,11 @@ exists [set E | exists P Q, [/\ M P, N Q & E = P `&` Q] ]; first split.
 - move=> E /= [P [Q [MP MQ ->]]]; have entPQ : F (P `&` Q).
     by apply: filterI; [exact: entM | exact: entN].
   by (split; [apply: (subM _ _ MP) | apply: (subN _ _ MQ)]) => // ? [].
-Qed. *)
+Qed.
+
+HB.instance Definition _ := powerset_filter_from_filter.
+
+End PowersetFilter.
 
 Lemma near_small_set : \forall E \near powerset_filter_from, F E.
 Proof. by exists F => //; split => //; exists setT; exact: filterT. Qed.
@@ -1502,40 +1554,35 @@ Qed.
 
 End NearSet.
 
-(*
 Lemma near_powerset_map {T U : Type} (f : T -> U) (F : properFilterType T)
     (P : set U -> Prop) :
   (\forall y \near powerset_filter_from (f x @[x --> F]), P y) ->
   (\forall y \near powerset_filter_from F, P (f @` y)).
 Proof.
-move=> FF [] G /= [Gf Gs [D GD GP]].
-have PpF : ProperFilter (powerset_filter_from F).
-  exact: powerset_filter_from_filter.
-have /= := Gf _ GD; rewrite nbhs_simpl => FfD.
+move=> [] G /= [Gf Gs [D GD GP]].
+have /= := Gf _ GD => FfD.
 near=> M; apply: GP; apply: (Gs D) => //.
   apply: filterS; first exact: preimage_image.
   exact: (near (near_small_set _) M).
 have : M `<=` f @^-1` D by exact: (near (small_set_sub FfD) M).
 by move/image_subset/subset_trans; apply; exact: image_preimage_subset.
-Unshelve. all: by end_near. Qed. *)
+Unshelve. all: by end_near. Qed.
 
-(*
+
 Lemma near_powerset_map_monoE {T U : Type} (f : T -> U) (F : properFilterType T)
     (P : set U -> Prop) :
   (forall X Y, X `<=` Y -> P Y -> P X) ->
   (\forall y \near powerset_filter_from F, P (f @` y)) =
   (\forall y \near powerset_filter_from (f x @[x --> F]), P y).
 Proof.
-move=> Pmono FF; rewrite propeqE; split; last exact: near_powerset_map.
+move=> Pmono; rewrite propeqE; split; last exact: near_powerset_map.
 case=> G /= [Gf Gs [D GD GP]].
-have PpF : ProperFilter (powerset_filter_from (f x @[x-->F])).
-  exact: powerset_filter_from_filter.
-have /= := Gf _ GD; rewrite nbhs_simpl => FfD; have ffiD : fmap f F (f@` D).
+have /= := Gf _ GD => FfD; have ffiD : fmap f F (f@` D).
   by rewrite /fmap /=; apply: filterS; first exact: preimage_image.
 near=> M; have FfM : fmap f F M by exact: (near (near_small_set _) M).
 apply: (@Pmono _ (f @` D)); first exact: (near (small_set_sub ffiD) M).
 exact: GP.
-Unshelve. all: by end_near. Qed. *)
+Unshelve. all: by end_near. Qed.
 
 Section PrincipalFilters.
 
@@ -1548,78 +1595,135 @@ HB.instance Definition _ (P : choiceType) :=
   Choice.copy (principal_filter_type P) P.
 HB.instance Definition _ (P : pointedType) :=
   Pointed.on (principal_filter_type P).
-(*
 HB.instance Definition _ (P : choiceType) :=
   hasNbhs.Build default_fdisp (principal_filter_type P) principal_filter.
 HB.instance Definition _ (P : pointedType) :=
-  Filtered.on (principal_filter_type P). *)
+  Filtered.on (principal_filter_type P).
 
 Lemma principal_filterP {X} (x : X) (W : set X) : principal_filter x W <-> W x.
 Proof. by split=> [|? ? ->]; [exact|]. Qed.
 
-(*
-Lemma principal_filter_proper {X} (x : X) : ProperFilter (principal_filter x).
-Proof. exact: globally_properfilter. Qed. 
+Section PrincipalPFilter.
+Context {X} (x : X).
+
+Let principal_filter_proper : is_proper_filter (principal_filter x).
+Proof. exact: globally_properfilter. Qed.
+
+HB.instance Definition _ := principal_filter_proper.
+
+End PrincipalPFilter.
 
 HB.instance Definition _ :=
-  hasNbhs.Build default_fdisp bool principal_filter. *)
+  hasNbhs.Build default_fdisp bool principal_filter.
 
 End PrincipalFilters.
 
 HB.mixin Record ProperFilter_isUltra T (F : set_system T) := {
-  max_filter : forall G : filterType T, F `<=` G -> G = F :> set_system T
+  max_filter : forall G : set_system T,
+    is_proper_filter G -> F `<=` G -> G = F :> set_system T
 }.
 
 #[short(type="ultraFilterType")]
 HB.structure Definition UltraFilter T :=
   { F of ProperFilter T F & ProperFilter_isUltra T F }.
 
+Definition ufilter_funclass {T} : ultraFilterType T -> (set T -> Prop)
+  := fun x => x : set_system T.
+Coercion ufilter_funclass : ultraFilterType >-> Funclass.
+
+HB.factory Record isUltraFilter T (F : set_system T) : Prop := {
+  filterT : F setT ;
+  filterI : setI_closed F ;
+  filterS : forall P Q : set T, P `<=` Q -> F P -> F Q ;
+  filter_ex : forall A, F A -> A !=set0 ;
+  max_filter : forall G : set_system T,
+    is_proper_filter G -> F `<=` G -> G = F :> set_system T
+}.
+HB.builders Context T F & isUltraFilter T F.
+
+HB.instance Definition _ :=
+  isProperFilter.Build T F filterT filterI filterS filter_ex.
+HB.instance Definition _ :=
+  ProperFilter_isUltra.Build T F max_filter.
+
+HB.end.
+
+Notation is_ultrafilter := (isUltraFilter.axioms_ _).
+
+Lemma pfilter_is_ultrafilter {T} {F : set_system T} :
+  (forall G : set_system T,
+    is_proper_filter G -> F `<=` G -> G = F :> set_system T) ->
+  is_proper_filter F ->
+  is_ultrafilter F.
+Proof. by move=> + []. Qed.
+
+Inductive ultrafilter_spec {T} (F : set_system T) : set_system T -> Prop :=
+| IsUltraFilter (G : ultraFilterType T) : ultrafilter_spec F G.
+
+Lemma ultrafilterP {T} (F : set_system T) :
+  is_ultrafilter F -> ultrafilter_spec F F.
+Proof.
+move=> FP.
+pose G := HB.pack_for (ultraFilterType T) (F : _ -> _) FP.
+by have -> : F = G.
+Qed.
+
 Section UltraFilters.
 
-Lemma ultraFilterLemma T (F : set_system T) :
-  ProperFilter F -> exists G, UltraFilter G /\ F `<=` G.
+Lemma ultraFilterLemma T (F : properFilterType T) :
+  exists G : ultraFilterType T, F `<=` G.
 Proof.
-move=> FF.
-set filter_preordset := ({G : set_system T & ProperFilter G /\ F `<=` G}).
+set filter_preordset :=
+  ({G : set_system T & is_proper_filter G /\ F `<=` G}).
 set preorder :=
   fun G1 G2 : {classic filter_preordset} => `[< projT1 G1 `<=` projT1 G2 >].
 suff [G Gmax] : exists G : {classic filter_preordset}, premaximal preorder G.
-  have [GF sFG] := projT2 G; exists (projT1 G); split; last exact: sFG.
-  split; [exact: GF|move=> H HF sGH].
+  have [GF sFG] := projT2 G.
+  suff [GT GI GS GP GU] : is_ultrafilter (projT1 G).
+    have uax : UltraFilter.axioms_ (projT1 G) by [].
+    by exists (UltraFilter.Pack uax).
+  apply: pfilter_is_ultrafilter => // H /proper_filterP[{}H] sGH.
   have sFH : F `<=` H by apply: subset_trans sGH.
-  have sHG : preorder (existT _ H (conj HF sFH)) G.
-    by move/asboolP in sGH; exact: (Gmax (existT _ H (conj HF sFH)) sGH).
+  pose Ho : {classic filter_preordset} :=
+    existT _ (H :> set_system T) (conj (@is_proper_filterP _ _) sFH).
+  have sHG : preorder Ho G.
+    by move/asboolP in sGH; exact: (Gmax Ho sGH).
   by rewrite predeqE => A; split; [move/asboolP : sHG; exact|exact: sGH].
 have sFF : F `<=` F by [].
-apply: (ZL_preorder (existT _ F (conj FF sFF))).
+have FF := is_proper_filterP F.
+pose Fo : {classic filter_preordset} :=
+  existT _ (F :> set_system T) (conj FF sFF).
+apply: (ZL_preorder Fo).
 - by move=> t; exact/asboolP.
 - move=> r s t; rewrite /preorder => /asboolP sr /asboolP st.
   exact/asboolP/(subset_trans _ st).
 - move=> A Atot; have [[G AG] | A0] := pselect (A !=set0); last first.
-    exists (existT _ F (conj FF sFF)) => G AG.
+    exists Fo => G AG.
     by have /asboolP := A0; rewrite asbool_neg => /forallp_asboolPn /(_ G).
-  have [GF sFG] := projT2 G.
-  suff UAF : ProperFilter (\bigcup_(H in A) projT1 H).
+  have [[GFT GFI GFS GFP] sFG] := projT2 G.
+  suff UAF : is_proper_filter (\bigcup_(H in A) projT1 H).
     have sFUA : F `<=` \bigcup_(H in A) projT1 H.
       by move=> B FB; exists G => //; exact: sFG.
-    exists (existT _ (\bigcup_(H in A) projT1 H) (conj UAF sFUA)) => H AH.
+    pose UAo : {classic filter_preordset} :=
+      existT _ (\bigcup_(H in A) projT1 H :> set_system _) (conj UAF sFUA).
+    exists UAo => H AH.
     by apply/asboolP => B HB /=; exists H.
-  apply: Build_ProperFilter_ex.
-    by move=> B [H AH HB]; have [HF _] := projT2 H; exact: (@filter_ex _ _ HF).
-  split; first by exists G => //; apply: filterT.
+  apply: filter_is_proper_filter.
+    by move=> B [H AH HB]; have [[_ _ _ +] _] := projT2 H; apply.
+  split; first by exists G => //; apply: GFT.
   + move=> B C [HB AHB HBB] [HC AHC HCC]; have [sHBC|sHCB] := Atot _ _ AHB AHC.
-    * exists HC => //; have [HCF _] := projT2 HC; apply: filterI HCC.
+    * exists HC => //; have [[_ HCI _ _] _] := projT2 HC; apply: HCI HCC.
       by move/asboolP : sHBC; exact.
-    * exists HB => //; have [HBF _] := projT2 HB; apply: filterI HBB _.
+    * exists HB => //; have [[_ HBI _ _] _] := projT2 HB; apply: HBI HBB _.
       by move/asboolP : sHCB; exact.
-  + move=> B C SBC [H AH HB]; exists H => //; have [HF _] := projT2 H.
-    exact: filterS HB.
+  + move=> B C SBC [H AH HB]; exists H => //; have [[_ _ HS _] _] := projT2 H.
+    exact: HS HB.
 Qed.
 
-Lemma filter_image (T U : Type) (f : T -> U) (F : set_system T) :
-  Filter F -> f @` setT = setT -> Filter [set f @` A | A in F].
+Lemma filter_image (T U : Type) (f : T -> U) (F : filterType T) :
+  f @` setT = setT -> is_filter [set f @` A | A in F].
 Proof.
-move=> FF fsurj; split.
+move=> fsurj; split.
 - by exists setT => //; apply: filterT.
 - move=> _ _ [A FA <-] [B FB <-].
   exists (f @^-1` (f @` A `&` f @` B)); last by rewrite image_preimage.
@@ -1631,28 +1735,38 @@ move=> FF fsurj; split.
   by apply: filterS FC => p Cp; apply: sAB; rewrite -fC_eqA; exists p.
 Qed.
 
-Lemma proper_image (T U : Type) (f : T -> U) (F : set_system T) :
-  ProperFilter F -> f @` setT = setT -> ProperFilter [set f @` A | A in F].
+Lemma proper_image (T U : Type) (f : T -> U) (F : properFilterType T) :
+  f @` setT = setT -> is_proper_filter [set f @` A | A in F].
 Proof.
-move=> FF fsurj; apply: Build_ProperFilter_ex; last exact: filter_image.
+move=> fsurj; apply: filter_is_proper_filter; last exact: filter_image.
 by move=> _ [A FA <-]; have /filter_ex [p Ap] := FA; exists (f p), p.
 Qed.
 
-Lemma principal_filter_ultra {T : Type} (x : T) :
-  UltraFilter (principal_filter x).
+Section PrincipalUltra.
+Context {T : Type} (x : T).
+
+Let principal_filter_ultra : is_ultrafilter (principal_filter x).
 Proof.
-split=> [|G [G0 xG] FG]; first exact: principal_filter_proper.
+split=> //; [exact: filterI|exact: filterS|exact: filter_ex|].
+move=> G [GT GI GS GP] FG.
 rewrite eqEsubset; split => // U GU; apply/principal_filterP.
-have /(filterI GU): G [set x] by exact/FG/principal_filterP.
-by rewrite setIC set1I; case: ifPn => // /[!inE].
+have /(GI _ _ GU): G [set x] by exact/FG/principal_filterP.
+rewrite setIC set1I; case: ifPn; first by rewrite inE.
+by move=> _ /GP[].
 Qed.
 
-Lemma in_ultra_setVsetC T (F : set_system T) (A : set T) :
-  UltraFilter F -> F A \/ F (~` A).
+HB.instance Definition _ := principal_filter_ultra.
+
+End PrincipalUltra.
+
+Lemma in_ultra_setVsetC T (F : ultraFilterType T) (A : set T) :
+  F A \/ F (~` A).
 Proof.
-move=> FU; case: (pselect (F (~` A))) => [|nFnA]; first by right.
-left; suff : ProperFilter (filter_from (F `|` [set A `&` B | B in F]) id).
-  move=> /max_filter <-; first by move=> B FB; exists B => //; left.
+case: (pselect (F (~` A))) => [|nFnA]; first by right.
+left; suff : is_proper_filter (filter_from (F `|` [set A `&` B | B in F]) id).
+  move=> /max_filter => /(_ F) hF.
+  change (UltraFilter.sort F A); rewrite -hF.
+    by move=> B FB; exists B => //; left.
   by exists A => //; right; exists setT; [exact: filterT|rewrite setIT].
 apply: filter_from_proper; last first.
   move=> B [|[C FC <-]]; first exact: filter_ex.
@@ -1671,31 +1785,51 @@ exists (A `&` (DB `&` DC)); last by move=> ??; rewrite setIACA setIid.
 by right; exists (DB `&` DC) => //; exact: filterI.
 Qed.
 
-Lemma ultra_image (T U : Type) (f : T -> U) (F : set_system T) :
-  UltraFilter F -> f @` setT = setT -> UltraFilter [set f @` A | A in F].
+Lemma ultra_setVsetCP T (F : set_system T) :
+  is_ultrafilter F <-> (is_proper_filter F /\ (forall A, F A \/ F (~` A))).
 Proof.
-move=> FU fsurj; split; first exact: proper_image.
-move=> G GF sfFG; rewrite predeqE => A; split; last exact: sfFG.
-move=> GA; exists (f @^-1` A); last by rewrite image_preimage.
-have [//|FnAf] := in_ultra_setVsetC (f @^-1` A) FU.
-have : G (f @` (~` (f @^-1` A))) by apply: sfFG; exists (~` (f @^-1` A)).
-suff : ~ G (f @` (~` (f @^-1` A))) by [].
-rewrite preimage_setC image_preimage // => GnA.
-by have /filter_ex [? []] : G (A `&` (~` A)) by exact: filterI.
+split=> [uF|].
+  split; first by case: uF.
+  pose G : ultraFilterType T := HB.pack (F : _ -> Prop) uF.
+  have -> : F = G by [] => A.
+  exact: in_ultra_setVsetC.
+move=> [pF hV].
+apply: pfilter_is_ultrafilter => // G /proper_filterP[{}G] FG.
+apply/seteqP; split=> // A GA.
+case: (hV A) => // /FG /filterI /(_ GA).
+by rewrite setICl => /filter_not_empty.
+Qed.
+
+Lemma ultra_image (T U : Type) (f : T -> U) (F : ultraFilterType T) :
+  f @` setT = setT -> is_ultrafilter [set f @` A | A in F].
+Proof.
+move=> fsurj; apply/ultra_setVsetCP; split.
+  exact: proper_image.
+move=> A /=.
+case: (@in_ultra_setVsetC _ F (f @^-1` A)) => [FfA|FnfA].
+- by left; exists (f @^-1` A) => //; exact: image_preimage.
+- by right; exists (f @^-1` ~` A) => //; exact: image_preimage.
 Qed.
 
 End UltraFilters.
 
 Section filter_supremums.
 
-Global Instance smallest_filter_filter {T : Type} (F : set_system T) :
-  Filter (smallest Filter F).
+Section SmallestFilter.
+Context {T} (F : set_system T).
+
+Let smallest_filter_filter : is_filter (smallest is_filter F).
 Proof.
 split.
-- by move=> G [? _]; exact: filterT.
-- by move=> ? ? sFP sFQ ? [? ?]; apply: filterI; [exact: sFP | exact: sFQ].
-- by move=> ? ? /filterS + sFP ? [? ?]; apply; exact: sFP.
+- by move=> _ [/filterP[G] _]; exact: filterT.
+- move=> ? ? sFP sFQ _ [/filterP[?] ?]. 
+  by apply: filterI; [exact: sFP | exact: sFQ].
+- by move=> ? ? /filterS + sFP _ [/filterP[?] ?]; apply; exact: sFP.
 Qed.
+
+HB.instance Definition _ := smallest_filter_filter.
+
+End SmallestFilter.
 
 Fixpoint filterI_iter {T : Type} (F : set_system T) (n : nat) :=
   if n is m.+1
@@ -1712,7 +1846,7 @@ by move=> /IH/subset_trans; apply=> A ?; do 2 exists A => //; rewrite setIid.
 Qed.
 
 Lemma filterI_iterE {T : Type} (F : set_system T) :
-  smallest Filter F = filter_from (\bigcup_n (filterI_iter F n)) id.
+  smallest is_filter F = filter_from (\bigcup_n (filterI_iter F n)) id.
 Proof.
 rewrite eqEsubset; split.
   apply: smallest_sub; first last.
@@ -1787,7 +1921,7 @@ by move=> n IH A /= [B snB [C snC <-]]; apply: open_finI_fromI; exact: IH.
 Qed.
 
 Lemma smallest_filter_finI {I T : choiceType} (D : set I) (f : I -> set T) :
-  filter_from (open_finI_from D f) id = smallest (@Filter T) (f @` D).
+  filter_from (open_finI_from D f) id = smallest is_filter (f @` D).
 Proof. by rewrite filterI_iter_finI filterI_iterE. Qed.
 
 End filter_supremums.
@@ -1800,14 +1934,14 @@ Notation finI_from1 := open_finI_from1 (only parsing).
 #[deprecated(since="mathcomp-analysis 1.17.0", use=open_finI_from_countable)]
 Notation finI_from_countable := open_finI_from_countable (only parsing).
 #[deprecated(since="mathcomp-analysis 1.17.0", use=open_finI_fromI)]
-Notation finI_fromI := open_finI_fromI (only parsing).
+Notation finI_fromI := open_finI_fromI (only parsing). 
 
 Definition finI (I : choiceType) T (D : set I) (f : I -> set T) :=
   forall D' : {fset I}, {subset D' <= D} ->
   \bigcap_(i in [set i | i \in D']) f i !=set0.
 
 Lemma finI_filter (I : choiceType) T (D : set I) (f : I -> set T) :
-  finI D f -> ProperFilter (filter_from (open_finI_from D f) id).
+  finI D f -> is_proper_filter (filter_from (open_finI_from D f) id).
 Proof.
 move=> finIf; apply: (filter_from_proper (filter_from_filter _ _)).
 - by exists setT; exists fset0 => //; rewrite predeqE.
@@ -1820,11 +1954,11 @@ move=> finIf; apply: (filter_from_proper (filter_from_filter _ _)).
 - by move=> _ [?? <-]; apply: finIf.
 Qed.
 
-Lemma filter_finI (T : choiceType) (F : set_system T) (D : set_system T)
+Lemma filter_finI (T : choiceType) (F : properFilterType T) (D : set_system T)
   (f : set T -> set T) :
-  ProperFilter F -> (forall A, D A -> F (f A)) -> finI D f.
+  (forall A, D A -> F (f A)) -> finI D f.
 Proof.
-move=> FF sDFf D' sD; apply: (@filter_ex _ F); apply: filter_bigI.
+move=> sDFf D' sD; apply: (@filter_ex _ F); apply: (@filter_bigI _ _ _ _ F).
 by move=> A /sD; rewrite inE => /sDFf.
 Qed.
 
@@ -1841,12 +1975,12 @@ Proof.
 by rewrite meetsC meets_globallyl; under eq_forall do rewrite setIC.
 Qed.
 
-Lemma meetsxx T (F : set_system T) (FF : Filter F) : F `#` F = (~ (F set0)).
+Lemma meetsxx T (F : filterType T) : F `#` F = (~ (F set0)).
 Proof.
 rewrite propeqE; split => [FmF F0|]; first by have [x []] := FmF _ _ F0 F0.
 move=> FN0 A B /filterI FAI {}/FAI FAB; apply/set0P/eqP => AB0.
 by rewrite AB0 in FAB.
 Qed.
 
-Lemma proper_meetsxx T (F : set_system T) (FF : ProperFilter F) : F `#` F.
+Lemma proper_meetsxx T (F : properFilterType T) : F `#` F.
 Proof. by rewrite meetsxx. Qed.
